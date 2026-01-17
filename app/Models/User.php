@@ -45,4 +45,13 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+    public function isSuperAdmin(): bool
+    {
+        return (int)$this->role_id === 1;
+    }
+
+    public function isAdmin(): bool
+    {
+        return (int)$this->role_id === 2;
+    }
 }

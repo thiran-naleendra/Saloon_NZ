@@ -11,6 +11,7 @@ class Booking extends Model
         'customer_name',
         'customer_email',
         'customer_phone',
+        'barber_name',
         'booking_start_at',
         'notes',
         'status',

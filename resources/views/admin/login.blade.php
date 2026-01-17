@@ -5,6 +5,7 @@
     <div class="col-12 col-md-6 col-lg-4">
         <div class="card shadow-sm">
             <div class="card-body p-4">
+                 
                 <h1 class="h5 fw-semibold mb-3">Admin Login</h1>
 
                 @if ($errors->any())
@@ -12,7 +13,7 @@
                         {{ $errors->first() }}
                     </div>
                 @endif
-
+                   
                 <form method="POST" action="{{ route('admin.login.post') }}">
                     @csrf
 
@@ -40,11 +41,17 @@
                         </label>
                     </div>
 
-                    <button class="btn btn-dark w-100" type="submit">Login</button>
+                    <button class="btn btn-dark w-100" type="submit">Login</button> <p></p>
+                   
+                    
 
-                    <p class="text-muted small mt-3 mb-0">
+                    {{-- <p class="text-muted small mt-3 mb-0">
                         Tip: change default password after first login.
-                    </p>
+                    </p> --}}
+                   
+                </form>
+                <form action="POST">
+                     <a href="{{ route('home') }}"><div class="btn btn-info w-100" >Back to Home</div></a>
                 </form>
             </div>
         </div>

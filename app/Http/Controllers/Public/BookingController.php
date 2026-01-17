@@ -20,19 +20,23 @@ class BookingController extends Controller
         $services = Service::where('is_active', true)->orderBy('name')->get();
         $bookingFee = 10.00; // NZD
 
-        return view('public.booking.form', compact('services', 'bookingFee'));
+        // ✅ Barber list (hardcoded as you asked)
+        $barbers = ['AJ', 'Jax'];
+
+        return view('public.booking.form', compact('services', 'bookingFee', 'barbers'));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
-            'service_id' => ['required', 'exists:services,id'],
-            'date' => ['required', 'date'],
-            'time' => ['required', 'date_format:H:i'],
-            'customer_name' => ['required', 'string', 'max:255'],
-            'customer_email' => ['required', 'email', 'max:255'],
-            'customer_phone' => ['required', 'string', 'max:30'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'service_id'      => ['required', 'exists:services,id'],
+            'barber_name'     => ['required', 'in:AJ,Jax'],  // ✅ barber is required
+            'date'            => ['required', 'date'],
+            'time'            => ['required', 'date_format:H:i'],
+            'customer_name'   => ['required', 'string', 'max:255'],
+            'customer_email'  => ['required', 'email', 'max:255'],
+            'customer_phone'  => ['required', 'string', 'max:30'],
+            'notes'           => ['nullable', 'string', 'max:2000'],
         ]);
 
         // Combine date + time into datetime (NZ time)
@@ -48,10 +52,15 @@ class BookingController extends Controller
                 ->withInput();
         }
 
-        // Prevent double booking (transaction + lock for race-condition safety)
-        $booking = DB::transaction(function () use ($data, $nzDateTime) {
+        // ✅ Store as UTC in DB for best practice
+        $utcDateTime = $nzDateTime->copy()->timezone('UTC');
 
-            $alreadyBooked = Booking::where('booking_start_at', $nzDateTime)
+        // Prevent double booking per barber (transaction + lock)
+        $booking = DB::transaction(function () use ($data, $utcDateTime) {
+
+            $alreadyBooked = Booking::query()
+                ->where('barber_name', $data['barber_name']) // ✅ per barber
+                ->where('booking_start_at', $utcDateTime)    // ✅ UTC safe
                 ->whereIn('status', ['pending', 'paid', 'confirmed'])
                 ->lockForUpdate()
                 ->exists();
@@ -61,21 +70,22 @@ class BookingController extends Controller
             }
 
             return Booking::create([
-                'service_id' => $data['service_id'],
-                'customer_name' => $data['customer_name'],
-                'customer_email' => $data['customer_email'],
-                'customer_phone' => $data['customer_phone'],
-                'booking_start_at' => $nzDateTime,
-                'notes' => $data['notes'] ?? null,
-                'status' => 'pending',
-                'booking_fee' => 10.00,
-                'currency' => 'NZD',
+                'service_id'       => $data['service_id'],
+                'barber_name'      => $data['barber_name'],  // ✅ save barber
+                'customer_name'    => $data['customer_name'],
+                'customer_email'   => $data['customer_email'],
+                'customer_phone'   => $data['customer_phone'],
+                'booking_start_at' => $utcDateTime,          // ✅ store UTC
+                'notes'            => $data['notes'] ?? null,
+                'status'           => 'pending',
+                'booking_fee'      => 10.00,
+                'currency'         => 'NZD',
             ]);
         });
 
         if (!$booking) {
             return back()
-                ->withErrors(['time' => 'Sorry, this time is already booked. Please choose another time.'])
+                ->withErrors(['time' => 'Sorry, this barber is already booked at this time. Please choose another slot.'])
                 ->withInput();
         }
 
@@ -86,7 +96,7 @@ class BookingController extends Controller
         Mail::to($booking->customer_email)->send(new CustomerBookingSubmittedMail($booking));
 
         // 2) Send email to owner/admin
-        $ownerEmail = env('SALON_OWNER_EMAIL'); // put in .env
+        $ownerEmail = env('SALON_OWNER_EMAIL');
         if (!empty($ownerEmail)) {
             Mail::to($ownerEmail)->send(new OwnerNewBookingMail($booking));
         }

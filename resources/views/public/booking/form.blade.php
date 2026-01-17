@@ -89,7 +89,6 @@
         /* Dropdown options (limited support, but helps) */
         .form-select option {
             background-color: #ffffff;
-            /* KEEP white for compatibility */
             color: #000000;
         }
 
@@ -136,13 +135,47 @@
             border: 1px solid rgba(220, 38, 38, .35);
             color: #fecaca;
         }
+
+        /* ✅ TIME SLOT UI */
+        .slot-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .slot-btn {
+            border-radius: 999px;
+            padding: 9px 14px;
+            font-weight: 800;
+            border: 1px solid rgba(255, 255, 255, .18);
+            background: rgba(255, 255, 255, .04);
+            color: #fff;
+            transition: transform .12s ease, background .12s ease, border-color .12s ease;
+        }
+
+        .slot-btn:hover {
+            transform: translateY(-1px);
+            border-color: rgba(255, 255, 255, .35);
+            background: rgba(255, 255, 255, .07);
+        }
+
+        .slot-btn[disabled] {
+            opacity: .38;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .slot-btn.is-selected {
+            background: #fff;
+            border-color: #fff;
+            color: #0b0c10;
+        }
     </style>
 
     <!-- HERO -->
     <div class="page-hero p-4 p-md-5 mb-5 text-center">
-        <h1 class="display-6 mb-2" style="color: black; font-weight: 900;
-      letter-spacing: .2px;">Book Appointment</h1>
-        <p class=" mb-0" style="color: black;">
+        <h1 class="display-6 mb-2" style="color: black; font-weight: 900; letter-spacing: .2px;">Book Appointment</h1>
+        <p class="mb-0" style="color: black;">
             Fill the form and submit your booking request. (Payment will be added later)
         </p>
     </div>
@@ -165,14 +198,28 @@
         <!-- FORM -->
         <div class="form-card">
             <div class="card-body p-4 p-md-5">
-                <form method="POST" action="{{ route('book.store') }}">
+                <form method="POST" action="{{ route('book.store') }}" id="bookingForm">
                     @csrf
 
                     <div class="row g-3">
+
+                        {{-- ✅ BARBER DROPDOWN (NEW) --}}
                         <div class="col-12">
+                            <label class="form-label">Select Barber</label>
+                            <select name="barber_name" id="barberSelect" class="form-select" required>
+                                <option value="">Select barber</option>
+                                @foreach ($barbers as $b)
+                                    <option value="{{ $b }}" {{ old('barber_name') === $b ? 'selected' : '' }}>
+                                        {{ $b }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-6">
                             <label class="form-label">Service</label>
-                            <select name="service_id" class="form-select" required>
-                                <option value="" style="">Select service</option>
+                            <select name="service_id" id="serviceSelect" class="form-select" required>
+                                <option value="">Select service</option>
                                 @foreach ($services as $service)
                                     <option value="{{ $service->id }}"
                                         {{ old('service_id') == $service->id ? 'selected' : '' }}>
@@ -184,12 +231,26 @@
 
                         <div class="col-12 col-md-6">
                             <label class="form-label">Preferred Date</label>
-                            <input type="date" name="date" class="form-control" value="{{ old('date') }}" required>
+                            <input type="date" id="dateInput" name="date" class="form-control"
+                                value="{{ old('date') }}" required>
                         </div>
 
+                        {{-- ✅ TIME SLOTS --}}
                         <div class="col-12 col-md-6">
                             <label class="form-label">Preferred Time</label>
-                            <input type="time" name="time" class="form-control" value="{{ old('time') }}" required>
+
+                            <input type="hidden" name="time" id="selectedTime" value="{{ old('time') }}">
+
+                            <div class="slot-wrap" id="slotWrap">
+                                <div class="small muted-on-dark">
+                                    Select service and date to load available time slots.
+                                </div>
+                            </div>
+
+                            <div class="small text-danger mt-2 d-none" id="slotError"></div>
+                            <div class="small muted-on-dark mt-2 d-none" id="slotHint">
+                                Selected time: <span class="fw-semibold text-white" id="slotSelectedLabel"></span>
+                            </div>
                         </div>
 
                         <div class="col-12 col-md-6">
@@ -211,13 +272,15 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label">Additional Message (optional)</label>
-                            <textarea name="notes" class="form-control" rows="4" placeholder="Any special requests or questions?">{{ old('notes') }}</textarea>
+                            <label class="form-label">Please specify the services you would like in the comment box
+                                below.</label>
+                            <textarea name="notes" id="notesField" class="form-control" rows="4"
+                                placeholder="Any special requests or questions?">{{ old('notes') }}</textarea>
                         </div>
                     </div>
 
                     <div class="mt-4 d-flex flex-column flex-sm-row gap-2">
-                        <button class="btn btn-cta" type="submit">
+                        <button class="btn btn-cta" type="submit" id="submitBtn">
                             Send Booking Request →
                         </button>
                         <a href="{{ route('services') }}" class="btn btn-ghost">
@@ -234,4 +297,143 @@
         </div>
 
     </div>
+
+    {{-- ✅ Slots Loader JS + Barber -> notes --}}
+    <script>
+        (function() {
+            const serviceSelect = document.getElementById('serviceSelect');
+            const dateInput = document.getElementById('dateInput');
+            const slotWrap = document.getElementById('slotWrap');
+            const selectedTime = document.getElementById('selectedTime');
+            const slotError = document.getElementById('slotError');
+            const slotHint = document.getElementById('slotHint');
+            const slotSelectedLabel = document.getElementById('slotSelectedLabel');
+            const form = document.getElementById('bookingForm');
+
+            const barberSelect = document.getElementById('barberSelect');
+            const notesField = document.getElementById('notesField');
+
+            function setError(msg) {
+                slotError.textContent = msg;
+                slotError.classList.remove('d-none');
+            }
+
+            function clearError() {
+                slotError.textContent = '';
+                slotError.classList.add('d-none');
+            }
+
+            function renderSlots(slots) {
+                slotWrap.innerHTML = '';
+                clearError();
+
+                if (!slots || !slots.length) {
+                    slotWrap.innerHTML = '<div class="small muted-on-dark">No available slots for this day.</div>';
+                    slotHint.classList.add('d-none');
+                    return;
+                }
+
+                slots.forEach(s => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'slot-btn';
+                    btn.textContent = s.time;
+
+                    if (!s.available) {
+                        btn.disabled = true;
+                        btn.title = 'Booked';
+                    } else {
+                        btn.addEventListener('click', () => {
+                            selectedTime.value = s.time;
+
+                            slotWrap.querySelectorAll('.slot-btn').forEach(b => b.classList.remove(
+                                'is-selected'));
+                            btn.classList.add('is-selected');
+
+                            slotSelectedLabel.textContent = s.time;
+                            slotHint.classList.remove('d-none');
+
+                            clearError();
+                        });
+                    }
+
+                    if (selectedTime.value && selectedTime.value === s.time && s.available) {
+                        btn.classList.add('is-selected');
+                        slotSelectedLabel.textContent = s.time;
+                        slotHint.classList.remove('d-none');
+                    }
+
+                    slotWrap.appendChild(btn);
+                });
+            }
+
+            async function loadSlots() {
+                const serviceId = serviceSelect.value;
+                const date = dateInput.value;
+
+                selectedTime.value = '';
+                slotHint.classList.add('d-none');
+
+                if (!serviceId || !date) {
+                    slotWrap.innerHTML =
+                        '<div class="small muted-on-dark">Select service and date to load available time slots.</div>';
+                    clearError();
+                    return;
+                }
+
+                slotWrap.innerHTML = '<div class="small muted-on-dark">Loading time slots...</div>';
+                clearError();
+
+                try {
+                    const url =
+                        `{{ route('book.slots') }}?service_id=${encodeURIComponent(serviceId)}&date=${encodeURIComponent(date)}`;
+                    const res = await fetch(url, {
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+
+                    if (!res.ok) throw new Error('Slots request failed');
+
+                    const json = await res.json();
+                    renderSlots(json.slots || []);
+                } catch (e) {
+                    slotWrap.innerHTML = '';
+                    setError('Could not load time slots. Please try again.');
+                }
+            }
+
+            serviceSelect.addEventListener('change', loadSlots);
+            dateInput.addEventListener('change', loadSlots);
+
+            // prevent submit if no time selected, and append barber to notes
+            form.addEventListener('submit', function(e) {
+                if (!selectedTime.value) {
+                    e.preventDefault();
+                    setError('Please select a time slot before submitting.');
+                    slotWrap.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center'
+                    });
+                    return;
+                }
+
+                // ✅ Save barber preference into notes (no backend change needed)
+                const barber = barberSelect.value;
+                if (barber) {
+                    const tag = `Preferred Barber: ${barber}`;
+                    const current = (notesField.value || '').trim();
+
+                    // prevent duplicate insert
+                    if (!current.includes(tag)) {
+                        notesField.value = current ? `${tag}\n${current}` : tag;
+                    }
+                }
+            });
+
+            if (serviceSelect.value && dateInput.value) {
+                loadSlots();
+            }
+        })();
+    </script>
 @endsection

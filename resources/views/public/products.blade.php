@@ -162,7 +162,7 @@
                         @endif
 
                         <div class="product-price">
-                            ${{ number_format((float) $product->price, 0) }}
+                            ${{ number_format((float) $product->price, 2) }}
                         </div>
                     </div>
 

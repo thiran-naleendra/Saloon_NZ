@@ -10,11 +10,18 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
     )
-    ->withMiddleware(function (Illuminate\Foundation\Configuration\Middleware $middleware) {
+    ->withMiddleware(function (Middleware $middleware) {
+
         $middleware->alias([
+            // Your existing middleware
             'admin.auth' => \App\Http\Middleware\AdminAuthenticate::class,
+
+            // ✅ New: Only role_id = 1 can access
+            'superadmin' => \App\Http\Middleware\SuperAdminOnly::class,
         ]);
+
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
-    })->create();
+    })
+    ->create();
